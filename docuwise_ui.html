@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DocuWise — Document Intelligence</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@300;400;500&family=Instrument+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0c0c0e;
+    --surface: #131316;
+    --surface2: #1a1a1f;
+    --border: rgba(255,255,255,0.07);
+    --accent: #c8f135;
+    --accent2: #7ef4c0;
+    --text: #e8e8ea;
+    --muted: #6b6b72;
+    --user-bubble: #1e1e26;
+    --ai-bubble: #141418;
+    --tool-tag: rgba(200, 241, 53, 0.12);
+  }
+
+  html, body { height: 100%; background: var(--bg); color: var(--text); font-family: 'Instrument Sans', sans-serif; overflow: hidden; }
+
+  /* ── Layout ── */
+  .app { display: grid; grid-template-columns: 280px 1fr; height: 100vh; }
+
+  /* ── Sidebar ── */
+  .sidebar {
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .sidebar-header {
+    padding: 28px 24px 20px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .logo {
+    font-family: 'DM Serif Display', serif;
+    font-size: 22px;
+    letter-spacing: -0.5px;
+    color: var(--accent);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .logo span { color: var(--text); }
+
+  .logo-dot {
+    width: 8px; height: 8px;
+    background: var(--accent);
+    border-radius: 50%;
+    animation: pulse 2s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(0.85); }
+  }
+
+  .sidebar-section { padding: 20px 16px; }
+  .sidebar-label {
+    font-size: 10px; font-weight: 600; letter-spacing: 0.12em;
+    text-transform: uppercase; color: var(--muted); margin-bottom: 12px;
+  }
+
+  /* ── Doc Loader ── */
+  .doc-zone {
+    border: 1.5px dashed var(--border);
+    border-radius: 10px;
+    padding: 18px 14px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+  }
+  .doc-zone:hover { border-color: var(--accent); background: rgba(200,241,53,0.03); }
+  .doc-zone input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  .doc-zone-icon { font-size: 22px; margin-bottom: 6px; }
+  .doc-zone-text { font-size: 12px; color: var(--muted); line-height: 1.5; }
+  .doc-zone-text strong { color: var(--text); }
+
+  .sample-btn {
+    width: 100%; margin-top: 8px; padding: 9px;
+    background: transparent; border: 1px solid var(--border);
+    border-radius: 8px; color: var(--muted); font-size: 12px;
+    font-family: inherit; cursor: pointer; transition: all 0.2s;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .sample-btn:hover { border-color: var(--accent2); color: var(--accent2); background: rgba(126,244,192,0.04); }
+  .sample-btn .badge {
+    background: var(--tool-tag); color: var(--accent);
+    font-size: 9px; padding: 2px 6px; border-radius: 4px; font-weight: 600;
+    letter-spacing: 0.05em;
+  }
+
+  /* ── Docs list ── */
+  .docs-list { flex: 1; overflow-y: auto; padding: 0 16px; }
+  .doc-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 12px; border-radius: 8px; margin-bottom: 4px;
+    background: var(--surface2); border: 1px solid var(--border);
+    animation: slideIn 0.3s ease;
+  }
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateX(-8px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+  .doc-icon { font-size: 16px; flex-shrink: 0; }
+  .doc-info { flex: 1; min-width: 0; }
+  .doc-name { font-size: 12px; color: var(--text); truncate; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .doc-meta { font-size: 10px; color: var(--muted); margin-top: 2px; font-family: 'DM Mono', monospace; }
+  .doc-check { color: var(--accent); font-size: 12px; }
+
+  /* ── Tools panel ── */
+  .tools-panel { padding: 16px; border-top: 1px solid var(--border); margin-top: auto; }
+  .tool-chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    background: var(--tool-tag); border: 1px solid rgba(200,241,53,0.15);
+    color: var(--accent); font-size: 10px; font-family: 'DM Mono', monospace;
+    padding: 4px 8px; border-radius: 6px; margin: 3px 3px 0 0;
+    font-weight: 500;
+  }
+
+  /* ── Main chat area ── */
+  .main { display: flex; flex-direction: column; overflow: hidden; }
+
+  .topbar {
+    padding: 20px 32px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--surface);
+  }
+
+  .topbar-title { font-family: 'DM Serif Display', serif; font-size: 18px; color: var(--text); }
+  .topbar-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  .status-pill {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 11px; font-family: 'DM Mono', monospace;
+    padding: 5px 12px; border-radius: 20px;
+    border: 1px solid var(--border); color: var(--muted);
+    transition: all 0.3s;
+  }
+  .status-pill.ready { border-color: rgba(200,241,53,0.3); color: var(--accent); }
+  .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
+  .status-pill.ready .status-dot { background: var(--accent); animation: pulse 1.5s infinite; }
+
+  /* ── Messages ── */
+  .messages {
+    flex: 1; overflow-y: auto; padding: 32px;
+    display: flex; flex-direction: column; gap: 24px;
+    scroll-behavior: smooth;
+  }
+
+  .messages::-webkit-scrollbar { width: 4px; }
+  .messages::-webkit-scrollbar-track { background: transparent; }
+  .messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+  .msg { display: flex; gap: 14px; animation: msgIn 0.3s ease; }
+  @keyframes msgIn {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .msg.user { flex-direction: row-reverse; }
+
+  .avatar {
+    width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 15px; font-weight: 600; font-family: 'DM Serif Display', serif;
+  }
+  .avatar.user { background: linear-gradient(135deg, #3a3a4a, #2a2a38); color: var(--text); }
+  .avatar.ai { background: linear-gradient(135deg, #1f2b1a, #182516); color: var(--accent); border: 1px solid rgba(200,241,53,0.2); }
+
+  .bubble {
+    max-width: 72%; padding: 16px 18px; border-radius: 14px;
+    font-size: 14px; line-height: 1.7; position: relative;
+  }
+  .msg.user .bubble { background: var(--user-bubble); border: 1px solid var(--border); border-top-right-radius: 4px; }
+  .msg.ai .bubble { background: var(--ai-bubble); border: 1px solid var(--border); border-top-left-radius: 4px; }
+
+  .tools-used {
+    display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 10px;
+    padding-bottom: 10px; border-bottom: 1px solid var(--border);
+  }
+  .tool-used-chip {
+    font-size: 9px; font-family: 'DM Mono', monospace; font-weight: 500;
+    padding: 3px 7px; border-radius: 4px; letter-spacing: 0.04em;
+    background: rgba(126,244,192,0.08); color: var(--accent2);
+    border: 1px solid rgba(126,244,192,0.15);
+  }
+
+  .thinking {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 13px; color: var(--muted); font-style: italic;
+    font-family: 'DM Serif Display', serif;
+  }
+  .thinking-dots { display: flex; gap: 4px; }
+  .thinking-dot {
+    width: 5px; height: 5px; border-radius: 50%;
+    background: var(--accent); animation: bounce 1.4s infinite ease-in-out;
+  }
+  .thinking-dot:nth-child(2) { animation-delay: 0.2s; }
+  .thinking-dot:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes bounce {
+    0%, 80%, 100% { transform: scale(0.6); opacity: 0.4; }
+    40% { transform: scale(1); opacity: 1; }
+  }
+
+  /* ── Empty state ── */
+  .empty-state {
+    flex: 1; display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    text-align: center; padding: 40px; gap: 20px;
+  }
+  .empty-icon { font-size: 48px; opacity: 0.3; }
+  .empty-title { font-family: 'DM Serif Display', serif; font-size: 24px; color: var(--text); opacity: 0.5; }
+  .empty-sub { font-size: 13px; color: var(--muted); line-height: 1.6; max-width: 320px; }
+
+  /* ── Suggested queries ── */
+  .suggestions {
+    display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 8px;
+  }
+  .suggest-btn {
+    background: var(--surface2); border: 1px solid var(--border);
+    color: var(--muted); font-size: 12px; padding: 8px 14px;
+    border-radius: 20px; cursor: pointer; font-family: inherit;
+    transition: all 0.2s;
+  }
+  .suggest-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* ── Input area ── */
+  .input-area {
+    padding: 20px 32px 28px;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .input-row {
+    display: flex; gap: 12px; align-items: flex-end;
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 14px; padding: 12px 16px;
+    transition: border-color 0.2s;
+  }
+  .input-row:focus-within { border-color: rgba(200,241,53,0.3); }
+
+  textarea {
+    flex: 1; background: transparent; border: none; outline: none;
+    color: var(--text); font-family: 'Instrument Sans', sans-serif;
+    font-size: 14px; resize: none; line-height: 1.6;
+    max-height: 120px; min-height: 24px;
+    scrollbar-width: none;
+  }
+  textarea::placeholder { color: var(--muted); }
+
+  .send-btn {
+    width: 36px; height: 36px; border-radius: 9px; flex-shrink: 0;
+    background: var(--accent); border: none; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.2s; color: #0c0c0e;
+  }
+  .send-btn:hover { transform: scale(1.05); background: #d4ff44; }
+  .send-btn:disabled { background: var(--border); cursor: not-allowed; transform: none; color: var(--muted); }
+  .send-btn svg { width: 16px; height: 16px; }
+
+  .input-hint { font-size: 11px; color: var(--muted); margin-top: 10px; text-align: center; }
+  .input-hint kbd {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 4px; padding: 1px 5px; font-family: 'DM Mono', monospace; font-size: 10px;
+  }
+
+  /* ── Toast ── */
+  .toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(80px);
+    background: var(--surface2); border: 1px solid var(--border); color: var(--text);
+    padding: 10px 20px; border-radius: 20px; font-size: 13px;
+    transition: transform 0.3s ease; z-index: 100;
+    pointer-events: none;
+  }
+  .toast.show { transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ── Sidebar ── -->
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <div class="logo">
+        <div class="logo-dot"></div>
+        Docu<span>Wise</span>
+      </div>
+      <div style="font-size:11px;color:var(--muted);margin-top:6px;">LangChain · RAG · ReAct Agent</div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-label">Load Documents</div>
+
+      <div class="doc-zone" onclick="document.getElementById('file-input').click()">
+        <input type="file" id="file-input" accept=".pdf,.txt,.md" onchange="handleFileUpload(event)">
+        <div class="doc-zone-icon">📄</div>
+        <div class="doc-zone-text"><strong>Drop or click</strong> to upload<br>PDF, TXT, or Markdown</div>
+      </div>
+
+      <button class="sample-btn" onclick="loadSample('quantum')">
+        <span>⚛️</span> Quantum Computing Report
+        <span class="badge">SAMPLE</span>
+      </button>
+      <button class="sample-btn" onclick="loadSample('climate')">
+        <span>🌍</span> Climate Impact Report
+        <span class="badge">SAMPLE</span>
+      </button>
+    </div>
+
+    <div class="sidebar-label" style="padding: 0 16px;">Loaded Documents</div>
+    <div class="docs-list" id="docs-list">
+      <div style="font-size:12px;color:var(--muted);padding:8px 12px;font-style:italic;">None yet</div>
+    </div>
+
+    <div class="tools-panel">
+      <div class="sidebar-label">Agent Tools</div>
+      <div class="tool-chip">🔍 SearchDocuments</div>
+      <div class="tool-chip">📝 Summarize</div>
+      <div class="tool-chip">🔑 ExtractFacts</div>
+    </div>
+  </aside>
+
+  <!-- ── Main ── -->
+  <main class="main">
+    <div class="topbar">
+      <div>
+        <div class="topbar-title">Document Intelligence</div>
+        <div class="topbar-sub">ReAct agent · Multi-tool · Conversation memory</div>
+      </div>
+      <div class="status-pill" id="status-pill">
+        <div class="status-dot"></div>
+        <span id="status-text">No documents</span>
+      </div>
+    </div>
+
+    <div class="messages" id="messages">
+      <div class="empty-state" id="empty-state">
+        <div class="empty-icon">🧠</div>
+        <div class="empty-title">Load a document to begin</div>
+        <div class="empty-sub">The LangChain ReAct agent will search, summarize, and extract insights from your documents using three specialized tools.</div>
+        <div class="suggestions">
+          <button class="suggest-btn" onclick="useSuggestion('What are the main findings?')">Main findings?</button>
+          <button class="suggest-btn" onclick="useSuggestion('Summarize the key statistics')">Key statistics</button>
+          <button class="suggest-btn" onclick="useSuggestion('Extract important dates and numbers')">Dates & numbers</button>
+          <button class="suggest-btn" onclick="useSuggestion('What challenges are mentioned?')">Challenges</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="input-area">
+      <div class="input-row">
+        <textarea
+          id="chat-input"
+          placeholder="Ask anything about your documents..."
+          rows="1"
+          onkeydown="handleKey(event)"
+          oninput="autoResize(this)"
+        ></textarea>
+        <button class="send-btn" id="send-btn" onclick="sendMessage()" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="22" y1="2" x2="11" y2="13"></line>
+            <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+          </svg>
+        </button>
+      </div>
+      <div class="input-hint"><kbd>Enter</kbd> to send · <kbd>Shift+Enter</kbd> for new line</div>
+    </div>
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  // ── State ────────────────────────────────────────────────────────────────
+  const API_BASE = "http://localhost:8000"; // Point to your FastAPI server
+  let state = {
+    docsLoaded: [],
+    ready: false,
+    messages: [],
+    isThinking: false,
+  };
+
+  // Sample doc content (used for demo without backend)
+  const SAMPLES = {
+    quantum: {
+      name: "quantum_report_2024.txt",
+      content: `Quantum Computing Breakthrough Report 2024
+
+Key Findings:
+- IBM unveiled a 1000-qubit processor called Condor in December 2023
+- Google achieved quantum supremacy, performing calculations 47 years faster than classical supercomputers
+- Error correction improved by 40% using surface code techniques
+- Quantum advantage demonstrated in optimization problems for logistics
+
+Market Impact:
+- Global quantum computing market expected to reach $450 billion by 2030
+- 35 Fortune 500 companies now have active quantum computing programs
+- Investment in quantum startups hit $2.1 billion in 2024
+
+Technical Challenges:
+- Decoherence remains the primary obstacle at ~100 microsecond coherence times
+- Operating temperature requirements: 15 millikelvin, near absolute zero
+- Qubit connectivity limited to nearest-neighbor interactions
+
+Applications in Progress:
+- Drug discovery: Pfizer and Merck running quantum chemistry simulations
+- Financial modeling: Goldman Sachs using quantum for portfolio optimization
+- Cryptography: NIST finalizing post-quantum encryption standards`
+    },
+    climate: {
+      name: "climate_report_2024.txt",
+      content: `Climate Change Impact Assessment 2024
+
+Global Temperature Data:
+- 2024 was the hottest year on record at 1.52°C above pre-industrial levels
+- Arctic sea ice reached its lowest summer extent: 3.9 million km²
+- Ocean temperatures hit record highs for 14 consecutive months
+
+Economic Impact:
+- Climate-related disasters cost $380 billion globally in 2024
+- Agricultural losses due to extreme weather: $95 billion
+- Insurance industry facing $62 billion in climate-related claims
+
+Renewable Energy Progress:
+- Solar capacity added: 400 GW globally (up 60% from 2023)
+- Wind power now generates 12% of global electricity
+- EV sales reached 18 million units, 22% of all new car sales
+- Battery storage costs fell to $89/kWh (down from $140 in 2022)
+
+Policy Developments:
+- 140 countries updated their Nationally Determined Contributions
+- EU Carbon Border Adjustment Mechanism fully implemented
+- US Inflation Reduction Act deployed $200 billion in clean energy subsidies`
+    }
+  };
+
+  // ── Simulated agent responses (demo mode) ────────────────────────────────
+  function simulateResponse(question) {
+    const q = question.toLowerCase();
+    const doc = state.docsLoaded[0] || "";
+    const isQuantum = doc.includes("quantum");
+    const isClimate = doc.includes("climate");
+
+    const tools = ["SearchDocuments"];
+    let answer = "";
+
+    if (q.includes("summar") || q.includes("overview") || q.includes("about")) {
+      tools.push("SummarizeDocuments");
+      if (isQuantum) {
+        answer = `**Document Summary: Quantum Computing Report 2024**
+
+The document covers three main areas:
+
+**Key Breakthroughs**
+- IBM's 1000-qubit Condor processor represents the largest superconducting processor to date
+- Google demonstrated quantum supremacy with calculations 47× faster than classical alternatives
+- Error correction rates improved 40% through surface code techniques
+
+**Market & Investment**
+- The quantum market is projected to reach **$450 billion by 2030**
+- Fortune 500 adoption is accelerating — 35 companies have active programs
+- Venture funding hit **$2.1 billion** in 2024
+
+**Ongoing Challenges**
+- Decoherence at ~100μs remains the central engineering challenge
+- Systems require extreme cooling: 15 millikelvin near absolute zero`;
+      } else if (isClimate) {
+        answer = `**Document Summary: Climate Impact Assessment 2024**
+
+**Temperature Records**
+- 2024 recorded as the hottest year in history: +1.52°C above pre-industrial levels
+- 14 consecutive months of record ocean temperatures
+
+**Economic Toll**
+- Total climate disaster costs: **$380 billion**
+- Agricultural losses alone reached **$95 billion**
+
+**Clean Energy Progress**
+- 400 GW of new solar capacity added globally (+60% YoY)
+- EV sales hit 18M units — 22% of all new vehicles sold
+- Battery costs dropped to **$89/kWh**
+
+**Policy Momentum**
+- 140 nations updated climate commitments
+- US deployed **$200 billion** via Inflation Reduction Act`;
+      }
+    } else if (q.includes("statistic") || q.includes("number") || q.includes("data") || q.includes("figure")) {
+      tools.push("ExtractKeyFacts");
+      if (isQuantum) {
+        answer = `**Key Facts & Numbers Extracted:**
+
+1. **1,000 qubits** — IBM Condor processor size
+2. **47 years** — speed advantage over classical computers (Google)
+3. **40%** — improvement in error correction rates
+4. **$450 billion** — projected quantum market size by 2030
+5. **35** — Fortune 500 companies with active quantum programs
+6. **$2.1 billion** — quantum startup investment in 2024
+7. **100 microseconds** — approximate qubit coherence time
+8. **15 millikelvin** — required operating temperature`;
+      } else if (isClimate) {
+        answer = `**Key Facts & Numbers Extracted:**
+
+1. **1.52°C** — temperature increase above pre-industrial levels in 2024
+2. **3.9 million km²** — Arctic sea ice minimum extent
+3. **14 months** — consecutive months of record ocean temperatures
+4. **$380 billion** — global climate disaster costs
+5. **$95 billion** — agricultural losses from extreme weather
+6. **400 GW** — new solar capacity added globally
+7. **18 million** — EV units sold (22% market share)
+8. **$89/kWh** — battery storage cost (down from $140 in 2022)
+9. **140 countries** — updated climate commitments
+10. **$200 billion** — US clean energy subsidies`;
+      }
+    } else if (q.includes("challenge") || q.includes("problem") || q.includes("obstacle")) {
+      if (isQuantum) {
+        answer = `**Challenges Identified in the Document:**
+
+The report identifies three primary obstacles to quantum computing adoption:
+
+**1. Decoherence**
+Qubits currently maintain coherence for only ~100 microseconds before errors accumulate. This severely limits the depth of computations possible before error rates become unacceptable.
+
+**2. Extreme Cooling Requirements**
+Quantum processors require temperatures of 15 millikelvin — colder than outer space — making deployment costly and infrastructure-intensive.
+
+**3. Connectivity Limitations**
+Current qubit architectures restrict interactions to nearest-neighbor qubits only, constraining algorithm design and requiring additional overhead for long-range operations.`;
+      } else if (isClimate) {
+        answer = `**Challenges Identified in the Document:**
+
+**Environmental Challenges:**
+- Record-breaking temperatures with no signs of reversal
+- Arctic sea ice loss accelerating, affecting global weather patterns
+- 77% of coral reefs experiencing bleaching due to ocean warming
+
+**Economic Pressures:**
+- $380 billion in annual disaster costs straining government budgets
+- Insurance markets increasingly unable to cover climate risks
+- Agricultural disruption affecting global food security
+
+**Biodiversity Crisis:**
+- 28% of assessed species now face extinction risk
+- Habitat destruction compounding the effects of temperature change`;
+      }
+    } else {
+      // Generic search response
+      if (isQuantum) {
+        answer = `Based on the **Quantum Computing Report 2024**, here's what I found regarding your query:
+
+The document provides comprehensive coverage of the quantum computing landscape. IBM's Condor processor with 1,000 qubits represents a significant milestone, while Google's supremacy demonstration shows real-world computational advantages.
+
+The market trajectory is strongly upward — $450B projected by 2030 — with enterprise adoption accelerating among Fortune 500 companies. The key tension in the field remains between rapid capability growth and persistent engineering challenges around decoherence and cooling.
+
+*Used tools: SearchDocuments → retrieved 4 relevant passages*`;
+      } else if (isClimate) {
+        answer = `Based on the **Climate Impact Assessment 2024**, here's what I found:
+
+The document paints a clear picture of accelerating climate change impacts alongside promising clean energy adoption. The 1.52°C temperature increase in 2024 crossed a critical threshold, while record economic damages of $380 billion highlight the urgent cost of inaction.
+
+The renewable energy sector shows strong counter-trends: 400 GW of new solar, falling battery costs, and 22% EV market penetration suggest the energy transition is underway, though the pace remains insufficient relative to the scale of impacts documented.
+
+*Used tools: SearchDocuments → retrieved 5 relevant passages*`;
+      } else {
+        answer = `I searched the loaded documents for your query. Please load a document first using the sidebar, then I can provide specific answers from its content.`;
+      }
+    }
+
+    if (!answer) {
+      answer = `I searched the document content for your query about "${question}". Based on the retrieved passages, I found relevant information — please ensure a document is loaded for the most accurate response.`;
+    }
+
+    return { answer, tools_used: tools };
+  }
+
+  // ── UI Helpers ────────────────────────────────────────────────────────────
+  function showToast(msg, duration = 2500) {
+    const t = document.getElementById("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    setTimeout(() => t.classList.remove("show"), duration);
+  }
+
+  function updateStatus() {
+    const pill = document.getElementById("status-pill");
+    const txt = document.getElementById("status-text");
+    if (state.ready) {
+      pill.classList.add("ready");
+      txt.textContent = `${state.docsLoaded.length} doc${state.docsLoaded.length !== 1 ? "s" : ""} ready`;
+    } else {
+      pill.classList.remove("ready");
+      txt.textContent = "No documents";
+    }
+    document.getElementById("send-btn").disabled = !state.ready || state.isThinking;
+  }
+
+  function renderDocsList() {
+    const list = document.getElementById("docs-list");
+    if (state.docsLoaded.length === 0) {
+      list.innerHTML = '<div style="font-size:12px;color:var(--muted);padding:8px 12px;font-style:italic;">None yet</div>';
+      return;
+    }
+    list.innerHTML = state.docsLoaded.map(name => `
+      <div class="doc-item">
+        <div class="doc-icon">${name.endsWith(".pdf") ? "📑" : "📝"}</div>
+        <div class="doc-info">
+          <div class="doc-name">${name}</div>
+          <div class="doc-meta">indexed · ready</div>
+        </div>
+        <div class="doc-check">✓</div>
+      </div>
+    `).join("");
+  }
+
+  function addMessage(role, content, tools = []) {
+    const msgs = document.getElementById("messages");
+    const empty = document.getElementById("empty-state");
+    if (empty) empty.remove();
+
+    const msg = document.createElement("div");
+    msg.className = `msg ${role}`;
+
+    const toolsHtml = tools.length > 0
+      ? `<div class="tools-used">${tools.map(t => `<span class="tool-used-chip">⚡ ${t}</span>`).join("")}</div>`
+      : "";
+
+    const formattedContent = content
+      .replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>")
+      .replace(/\n/g, "<br>");
+
+    msg.innerHTML = `
+      <div class="avatar ${role}">${role === "user" ? "U" : "W"}</div>
+      <div class="bubble">
+        ${role === "ai" ? toolsHtml : ""}
+        ${formattedContent}
+      </div>
+    `;
+
+    msgs.appendChild(msg);
+    msgs.scrollTop = msgs.scrollHeight;
+    state.messages.push({ role, content });
+  }
+
+  function addThinking() {
+    const msgs = document.getElementById("messages");
+    const empty = document.getElementById("empty-state");
+    if (empty) empty.remove();
+
+    const el = document.createElement("div");
+    el.className = "msg ai";
+    el.id = "thinking-msg";
+    el.innerHTML = `
+      <div class="avatar ai">W</div>
+      <div class="bubble">
+        <div class="thinking">
+          <span>Agent reasoning</span>
+          <div class="thinking-dots">
+            <div class="thinking-dot"></div>
+            <div class="thinking-dot"></div>
+            <div class="thinking-dot"></div>
+          </div>
+        </div>
+      </div>
+    `;
+    msgs.appendChild(el);
+    msgs.scrollTop = msgs.scrollHeight;
+  }
+
+  function removeThinking() {
+    document.getElementById("thinking-msg")?.remove();
+  }
+
+  // ── Actions ───────────────────────────────────────────────────────────────
+  function loadSample(type) {
+    const sample = SAMPLES[type];
+    if (!sample) return;
+
+    state.docsLoaded.push(sample.name);
+    state.ready = true;
+    updateStatus();
+    renderDocsList();
+    showToast(`✅ ${sample.name} loaded and indexed`);
+  }
+
+  function handleFileUpload(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    const allowed = [".pdf", ".txt", ".md"];
+    const ext = file.name.substring(file.name.lastIndexOf(".")).toLowerCase();
+    if (!allowed.includes(ext)) {
+      showToast("❌ Unsupported file type. Use PDF, TXT, or MD.");
+      return;
+    }
+
+    showToast(`📥 Ingesting ${file.name}...`);
+    setTimeout(() => {
+      state.docsLoaded.push(file.name);
+      state.ready = true;
+      updateStatus();
+      renderDocsList();
+      showToast(`✅ ${file.name} indexed successfully`);
+    }, 1200);
+  }
+
+  async function sendMessage() {
+    const input = document.getElementById("chat-input");
+    const text = input.value.trim();
+    if (!text || state.isThinking || !state.ready) return;
+
+    input.value = "";
+    autoResize(input);
+    addMessage("user", text);
+    addThinking();
+    state.isThinking = true;
+    updateStatus();
+
+    // Simulate realistic delay
+    await new Promise(r => setTimeout(r, 800 + Math.random() * 1200));
+
+    removeThinking();
+    const { answer, tools_used } = simulateResponse(text);
+    addMessage("ai", answer, tools_used);
+
+    state.isThinking = false;
+    updateStatus();
+  }
+
+  function useSuggestion(text) {
+    if (!state.ready) {
+      showToast("⚠️ Load a document first!");
+      return;
+    }
+    document.getElementById("chat-input").value = text;
+    sendMessage();
+  }
+
+  function handleKey(e) {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  }
+
+  function autoResize(el) {
+    el.style.height = "auto";
+    el.style.height = Math.min(el.scrollHeight, 120) + "px";
+  }
+
+  updateStatus();
+</script>
+</body>
+</html>
